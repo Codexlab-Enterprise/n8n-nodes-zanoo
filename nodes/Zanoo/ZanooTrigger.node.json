@@ -1,0 +1,10 @@
+{
+	"node": "n8n-nodes-zanoo.zanooTrigger",
+	"nodeVersion": "1.0",
+	"codexVersion": "1.0",
+	"categories": ["Communication", "Sales"],
+	"resources": {
+		"credentialDocumentation": [{ "url": "https://api.zanoo.in/v1/docs#authentication" }],
+		"primaryDocumentation": [{ "url": "https://api.zanoo.in/v1/docs" }]
+	}
+}
