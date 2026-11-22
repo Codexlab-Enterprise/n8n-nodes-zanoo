@@ -11,13 +11,14 @@ import type {
 } from 'n8n-workflow';
 import { NodeApiError, NodeConnectionTypes } from 'n8n-workflow';
 import { verifySignature, zanooApiRequest } from './GenericFunctions';
-import { LEAD_STAGES } from './descriptions';
 
 /**
- * Zanoo Trigger. Activating the workflow creates a webhook endpoint in Zanoo for this node's URL
- * and the one event chosen (`POST /v1/webhook-endpoints`); deactivating deletes it. The endpoint's
- * signing secret (shown once, at creation) is kept in the node's static data, and every delivery's
- * `Zanoo-Signature` is checked against the raw body before the workflow runs.
+ * Zanoo Trigger. Activating the workflow creates a webhook endpoint in Zanoo for this node's URL and
+ * the one event chosen (`POST /v1/webhook-endpoints`, `source: "n8n"`, so it doesn't count toward the
+ * plan's endpoint limit); deactivating deletes it. Zanoo filters the deliveries itself (`filters`:
+ * button replies, a status, a stage). The endpoint's signing secret (shown once, at creation) is kept
+ * in the node's static data, and every delivery's `Zanoo-Signature` is checked against the raw body.
+ * The secret is never rolled: re-activating the workflow subscribes afresh.
  */
 
 /** Trigger choice → Zanoo event type. "Button reply" is a received message of type interactive_reply. */
@@ -25,36 +26,54 @@ export const EVENTS: Record<string, string> = {
 	messageReceived: 'message.received',
 	buttonReply: 'message.received',
 	messageStatus: 'message.status',
+	messageFailed: 'message.status',
 	leadCreated: 'lead.created',
 	leadStageChanged: 'lead.stage_changed',
+	leadWon: 'lead.stage_changed',
 };
 
-/** Whether a delivered event is one this node was set up for. */
-export function matches(event: string, filters: IDataObject, envelope: IDataObject): boolean {
-	if (envelope.type !== EVENTS[event]) return false;
-	const data = (envelope.data ?? {}) as IDataObject;
-	const message = (data.message ?? {}) as IDataObject;
-	if (event === 'buttonReply') {
-		const reply = message.interactive_reply as IDataObject | undefined;
-		if (message.type !== 'interactive_reply' || !reply) return false;
-		const want = String(filters.reply ?? '')
-			.trim()
-			.toLowerCase();
-		return (
-			!want ||
-			[reply.id, reply.title].some(
-				(v) =>
-					String(v ?? '')
-						.trim()
-						.toLowerCase() === want,
-			)
-		);
-	}
-	if (event === 'messageStatus' && filters.status) return message.status === filters.status;
-	if (event === 'leadStageChanged' && filters.toStage)
-		return String(data.to_stage ?? '').toLowerCase() === filters.toStage;
-	return true;
+/** The endpoint `filters` for a trigger choice and its options, or undefined for none. */
+export function filtersFor(event: string, options: IDataObject): IDataObject | undefined {
+	if (event === 'buttonReply') return { message_types: ['interactive_reply'] };
+	if (event === 'messageFailed') return { message_statuses: ['failed'] };
+	if (event === 'leadWon') return { lead_stages: ['won'] };
+	if (event === 'messageStatus' && options.status) return { message_statuses: [options.status] };
+	if (event === 'leadStageChanged' && options.toStage)
+		return { lead_stages: [String(options.toStage).toLowerCase()] };
+	return undefined;
 }
+
+/**
+ * Whether a delivery is for this node: the event type, and a button's title (the one thing Zanoo
+ * can't filter on). Types, statuses and stages were filtered by Zanoo already.
+ */
+export function matches(event: string, options: IDataObject, envelope: IDataObject): boolean {
+	if (envelope.type !== EVENTS[event]) return false;
+	if (event !== 'buttonReply') return true;
+	const want = String(options.reply ?? '')
+		.trim()
+		.toLowerCase();
+	if (!want) return true;
+	const message = ((envelope.data ?? {}) as IDataObject).message as IDataObject | undefined;
+	const reply = (message?.interactive_reply ?? {}) as IDataObject;
+	return [reply.id, reply.title].some(
+		(v) =>
+			String(v ?? '')
+				.trim()
+				.toLowerCase() === want,
+	);
+}
+
+/** An endpoint's filters as Zanoo answers them, for comparing with what the node wants. */
+const sameFilters = (have: IDataObject | undefined, want: IDataObject | undefined): boolean => {
+	const norm = (f: IDataObject | undefined) =>
+		JSON.stringify(
+			['message_types', 'message_statuses', 'lead_stages'].map(
+				(k) => (f?.[k] as string[] | null) ?? null,
+			),
+		);
+	return norm(have) === norm(want);
+};
 
 interface EndpointState {
 	endpointId?: string;
@@ -97,6 +116,12 @@ export class ZanooTrigger implements INodeType {
 						value: 'leadStageChanged',
 						description: 'A lead moved to another stage',
 					},
+					{ name: 'Lead Won', value: 'leadWon', description: 'A lead was moved to Won' },
+					{
+						name: 'Message Failed',
+						value: 'messageFailed',
+						description: 'A message you sent could not be delivered (with the reason)',
+					},
 					{
 						name: 'Message Received',
 						value: 'messageReceived',
@@ -122,7 +147,9 @@ export class ZanooTrigger implements INodeType {
 					{ name: 'Web Chat', value: 'webchat' },
 					{ name: 'WhatsApp', value: 'whatsapp' },
 				],
-				displayOptions: { show: { event: ['messageReceived', 'buttonReply', 'messageStatus'] } },
+				displayOptions: {
+					show: { event: ['messageReceived', 'buttonReply', 'messageStatus', 'messageFailed'] },
+				},
 			},
 			{
 				displayName: 'Number or Account Name or ID',
@@ -132,7 +159,9 @@ export class ZanooTrigger implements INodeType {
 				default: '',
 				description:
 					'Only for this number or account. Choose from the list, or specify an ID using an <a href="https://docs.n8n.io/code/expressions/">expression</a>.',
-				displayOptions: { show: { event: ['messageReceived', 'buttonReply', 'messageStatus'] } },
+				displayOptions: {
+					show: { event: ['messageReceived', 'buttonReply', 'messageStatus', 'messageFailed'] },
+				},
 			},
 			{
 				displayName: 'Only This Reply',
@@ -158,11 +187,13 @@ export class ZanooTrigger implements INodeType {
 				displayOptions: { show: { event: ['messageStatus'] } },
 			},
 			{
-				displayName: 'Only When Moved To',
+				displayName: 'Only When Moved To Name or ID',
 				name: 'toStage',
 				type: 'options',
+				typeOptions: { loadOptionsMethod: 'getLeadStages' },
 				default: '',
-				options: [{ name: 'Any', value: '' }, ...LEAD_STAGES],
+				description:
+					'Only when the lead moves to this stage. Choose from the list, or specify an ID using an <a href="https://docs.n8n.io/code/expressions/">expression</a>.',
 				displayOptions: { show: { event: ['leadStageChanged'] } },
 			},
 		],
@@ -170,6 +201,14 @@ export class ZanooTrigger implements INodeType {
 
 	methods = {
 		loadOptions: {
+			async getLeadStages(this: ILoadOptionsFunctions): Promise<INodePropertyOptions[]> {
+				const stages =
+					((await zanooApiRequest.call(this, 'GET', '/lead-stages')).data as IDataObject[]) ?? [];
+				return [
+					{ name: 'Any', value: '' },
+					...stages.map((s) => ({ name: s.name as string, value: s.id as string })),
+				];
+			},
 			async getChannelAccounts(this: ILoadOptionsFunctions): Promise<INodePropertyOptions[]> {
 				const channel = this.getCurrentNodeParameter('channel') as string | undefined;
 				const me = (await zanooApiRequest.call(this, 'GET', '/me')).data as IDataObject;
@@ -197,7 +236,18 @@ export class ZanooTrigger implements INodeType {
 							`/webhook-endpoints/${encodeURIComponent(state.endpointId)}`,
 						)
 					).data as IDataObject;
-					if (endpoint.url === this.getNodeWebhookUrl('default') && endpoint.enabled !== false)
+					// Same URL, event and filters, and on: keep it. Otherwise subscribe afresh.
+					const event = this.getNodeParameter('event') as string;
+					const want = filtersFor(event, {
+						status: this.getNodeParameter('status', ''),
+						toStage: this.getNodeParameter('toStage', ''),
+					});
+					if (
+						endpoint.url === this.getNodeWebhookUrl('default') &&
+						endpoint.enabled !== false &&
+						JSON.stringify(endpoint.events) === JSON.stringify([EVENTS[event]]) &&
+						sameFilters(endpoint.filters as IDataObject | undefined, want)
+					)
 						return true;
 				} catch (error) {
 					// Deleted in Zanoo's dashboard: forget it and create a new one. Anything else is reported.
@@ -216,10 +266,16 @@ export class ZanooTrigger implements INodeType {
 				const body: IDataObject = {
 					url: this.getNodeWebhookUrl('default'),
 					events: [EVENTS[event]],
+					source: 'n8n',
 					description: `n8n: ${event}`,
 				};
 				if (channel) body.channels = [channel];
 				if (account) body.channel_accounts = [account];
+				const filters = filtersFor(event, {
+					status: this.getNodeParameter('status', ''),
+					toStage: this.getNodeParameter('toStage', ''),
+				});
+				if (filters) body.filters = filters;
 				const created = (await zanooApiRequest.call(this, 'POST', '/webhook-endpoints', body)) as {
 					data: IDataObject;
 					secret: string;
@@ -266,12 +322,8 @@ export class ZanooTrigger implements INodeType {
 		}
 
 		const envelope = this.getBodyData();
-		const filters: IDataObject = {
-			reply: this.getNodeParameter('reply', '') as string,
-			status: this.getNodeParameter('status', '') as string,
-			toStage: this.getNodeParameter('toStage', '') as string,
-		};
-		if (!matches(this.getNodeParameter('event') as string, filters, envelope)) return {};
+		const options: IDataObject = { reply: this.getNodeParameter('reply', '') as string };
+		if (!matches(this.getNodeParameter('event') as string, options, envelope)) return {};
 		return { workflowData: [this.helpers.returnJsonArray(envelope)] };
 	}
 }

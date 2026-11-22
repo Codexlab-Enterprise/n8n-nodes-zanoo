@@ -11,15 +11,6 @@ const CHANNELS = [
 	{ name: 'Telegram', value: 'telegram' },
 ];
 
-export const LEAD_STAGES = [
-	{ name: 'New', value: 'new' },
-	{ name: 'Contacted', value: 'contacted' },
-	{ name: 'Qualified', value: 'qualified' },
-	{ name: 'Proposal', value: 'proposal' },
-	{ name: 'Won', value: 'won' },
-	{ name: 'Lost', value: 'lost' },
-];
-
 const PHONE_HINT = 'With country code, like +919876543210';
 
 const idempotencyOption = (resource: string, operation: string): INodeProperties => ({
@@ -493,6 +484,12 @@ export const nodeProperties: INodeProperties[] = [
 		displayOptions: { show: { resource: ['lead'] } },
 		options: [
 			{
+				name: 'Assign',
+				value: 'assign',
+				action: 'Assign a lead',
+				description: 'Assign a lead to someone on your team, or unassign it',
+			},
+			{
 				name: 'Create',
 				value: 'create',
 				action: 'Create a lead',
@@ -518,8 +515,9 @@ export const nodeProperties: INodeProperties[] = [
 		displayName: 'Name',
 		name: 'name',
 		type: 'string',
-		required: true,
 		default: '',
+		description:
+			'Leave empty to name the lead after its phone number (or email). Give at least a name, phone or email.',
 		displayOptions: show('lead', 'create'),
 	},
 	{
@@ -589,11 +587,13 @@ export const nodeProperties: INodeProperties[] = [
 				default: 'medium',
 			},
 			{
-				displayName: 'Stage',
+				displayName: 'Stage Name or ID',
 				name: 'stage',
 				type: 'options',
-				options: LEAD_STAGES,
-				default: 'new',
+				typeOptions: { loadOptionsMethod: 'getLeadStages' },
+				default: '',
+				description:
+					'Choose from the list, or specify an ID using an <a href="https://docs.n8n.io/code/expressions/">expression</a>',
 			},
 			{
 				displayName: 'Tags',
@@ -611,16 +611,28 @@ export const nodeProperties: INodeProperties[] = [
 		required: true,
 		default: '',
 		placeholder: 'lead_…',
-		displayOptions: show('lead', ['get', 'moveStage']),
+		displayOptions: show('lead', ['get', 'moveStage', 'assign']),
 	},
 	{
-		displayName: 'Stage',
+		displayName: 'Stage Name or ID',
 		name: 'stage',
 		type: 'options',
-		options: LEAD_STAGES,
+		typeOptions: { loadOptionsMethod: 'getLeadStages' },
 		required: true,
-		default: 'won',
+		default: '',
+		description:
+			'Choose from the list, or specify an ID using an <a href="https://docs.n8n.io/code/expressions/">expression</a>',
 		displayOptions: show('lead', 'moveStage'),
+	},
+	{
+		displayName: 'Assign To Name or ID',
+		name: 'userId',
+		type: 'options',
+		typeOptions: { loadOptionsMethod: 'getTeamMembers' },
+		default: '',
+		description:
+			'Leave empty to unassign the lead. Choose from the list, or specify an ID using an <a href="https://docs.n8n.io/code/expressions/">expression</a>.',
+		displayOptions: show('lead', 'assign'),
 	},
 	{
 		displayName: 'Expected Version',
@@ -661,13 +673,29 @@ export const nodeProperties: INodeProperties[] = [
 		displayOptions: { show: { resource: ['contact'], operation: ['getAll'] } },
 		options: [
 			{
+				displayName: 'Phone Number',
+				name: 'phone',
+				type: 'string',
+				default: '',
+				placeholder: '+919876543210',
+				description: 'Exact match. The country code is required.',
+			},
+			{
 				displayName: 'Search',
 				name: 'q',
 				type: 'string',
 				default: '',
-				description: 'Part of a phone number (the last 10 digits work best), name or email',
+				description: 'Part of a name or email',
 			},
-			{ displayName: 'Tag', name: 'tag', type: 'string', default: '' },
+			{
+				displayName: 'Tag Name or ID',
+				name: 'tag',
+				type: 'options',
+				typeOptions: { loadOptionsMethod: 'getTags' },
+				default: '',
+				description:
+					'Choose from the list, or specify an ID using an <a href="https://docs.n8n.io/code/expressions/">expression</a>',
+			},
 		],
 	},
 	{
@@ -679,18 +707,28 @@ export const nodeProperties: INodeProperties[] = [
 		displayOptions: { show: { resource: ['lead'], operation: ['getAll'] } },
 		options: [
 			{
+				displayName: 'Phone Number',
+				name: 'phone',
+				type: 'string',
+				default: '',
+				placeholder: '+919876543210',
+				description: 'Exact match. The country code is required.',
+			},
+			{
 				displayName: 'Search',
 				name: 'q',
 				type: 'string',
 				default: '',
-				description: 'Phone (any format), name, email or company',
+				description: 'Part of a name, email or company',
 			},
 			{
-				displayName: 'Stage',
+				displayName: 'Stage Name or ID',
 				name: 'stage',
 				type: 'options',
-				options: LEAD_STAGES,
-				default: 'new',
+				typeOptions: { loadOptionsMethod: 'getLeadStages' },
+				default: '',
+				description:
+					'Choose from the list, or specify an ID using an <a href="https://docs.n8n.io/code/expressions/">expression</a>',
 			},
 			{ displayName: 'Tag', name: 'tag', type: 'string', default: '' },
 		],

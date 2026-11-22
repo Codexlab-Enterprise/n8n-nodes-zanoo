@@ -122,13 +122,13 @@ export async function zanooApiRequestAllItems(
 	return limit === undefined ? out : out.slice(0, limit);
 }
 
-/** Drops empty values: n8n sends '' for fields left blank. */
+/** Drops empty values: n8n sends '' for fields left blank. null is kept (it means "none", e.g. unassign). */
 export function clean(obj: IDataObject): IDataObject {
 	const out: IDataObject = {};
 	for (const [k, v] of Object.entries(obj)) {
-		if (v === undefined || v === null || v === '') continue;
+		if (v === undefined || v === '') continue;
 		if (Array.isArray(v) && v.length === 0) continue;
-		if (typeof v === 'object' && !Array.isArray(v) && Object.keys(v as object).length === 0)
+		if (v !== null && typeof v === 'object' && !Array.isArray(v) && Object.keys(v).length === 0)
 			continue;
 		out[k] = v;
 	}

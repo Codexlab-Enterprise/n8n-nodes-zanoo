@@ -126,10 +126,28 @@ export class Zanoo implements INodeType {
 			async getFlows(this: ILoadOptionsFunctions): Promise<INodePropertyOptions[]> {
 				const channel =
 					(this.getCurrentNodeParameter('channel') as string | undefined) || 'whatsapp';
-				const items = await zanooApiRequestAllItems.call(this, '/flows', { channel }, 500);
-				return items
-					.filter((f) => f.status === 'published')
-					.map((f) => ({ name: f.name as string, value: f.id as string }));
+				const items = await zanooApiRequestAllItems.call(
+					this,
+					'/flows',
+					{ channel, status: 'published' },
+					500,
+				);
+				return items.map((f) => ({ name: f.name as string, value: f.id as string }));
+			},
+			async getLeadStages(this: ILoadOptionsFunctions): Promise<INodePropertyOptions[]> {
+				const stages =
+					((await zanooApiRequest.call(this, 'GET', '/lead-stages')).data as IDataObject[]) ?? [];
+				return stages.map((s) => ({ name: s.name as string, value: s.id as string }));
+			},
+			async getTeamMembers(this: ILoadOptionsFunctions): Promise<INodePropertyOptions[]> {
+				const members =
+					((await zanooApiRequest.call(this, 'GET', '/team-members')).data as IDataObject[]) ?? [];
+				return members.map((m) => ({ name: `${m.name} (${m.role})`, value: m.id as string }));
+			},
+			async getTags(this: ILoadOptionsFunctions): Promise<INodePropertyOptions[]> {
+				const tags =
+					((await zanooApiRequest.call(this, 'GET', '/tags')).data as IDataObject[]) ?? [];
+				return tags.map((t) => ({ name: `${t.name} (${t.contacts})`, value: t.name as string }));
 			},
 		},
 	};
@@ -320,6 +338,8 @@ async function run(
 		const returnAll = param<boolean>('returnAll', false);
 		const filters = param<IDataObject>('filters', {});
 		const qs: IDataObject = {
+			// Exact lookup; Zanoo needs the country code (400 otherwise).
+			phone: e164(filters.phone),
 			q: filters.q,
 			tag: filters.tag,
 			stage: resource === 'lead' ? filters.stage : undefined,
@@ -334,8 +354,14 @@ async function run(
 
 	if (resource === 'lead' && operation === 'create') {
 		const extra = param<IDataObject>('additionalFields', {});
+		// The name is optional: Zanoo names a lead after its phone, else its email.
+		if (!param<string>('name', '') && !extra.phone && !extra.email) {
+			throw new NodeOperationError(this.getNode(), 'Give at least a name, phone number or email.', {
+				itemIndex: i,
+			});
+		}
 		const body: IDataObject = {
-			name: param<string>('name'),
+			name: param<string>('name', ''),
 			phone: e164(extra.phone),
 			email: extra.email,
 			company: extra.company,
@@ -362,6 +388,21 @@ async function run(
 					this,
 					'GET',
 					`/leads/${encodeURIComponent(param<string>('leadId'))}`,
+				)
+			).data,
+		];
+	}
+
+	if (resource === 'lead' && operation === 'assign') {
+		// null unassigns.
+		const body: IDataObject = { user_id: param<string>('userId', '') || null };
+		return [
+			(
+				await zanooApiRequest.call(
+					this,
+					'POST',
+					`/leads/${encodeURIComponent(param<string>('leadId'))}/assign`,
+					body,
 				)
 			).data,
 		];

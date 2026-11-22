@@ -8,7 +8,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const crypto = require('crypto');
 const { Zanoo, templatePayload } = require('../dist/nodes/Zanoo/Zanoo.node.js');
-const { ZanooTrigger, matches } = require('../dist/nodes/Zanoo/ZanooTrigger.node.js');
+const { ZanooTrigger, matches, filtersFor } = require('../dist/nodes/Zanoo/ZanooTrigger.node.js');
 const { verifySignature, e164 } = require('../dist/nodes/Zanoo/GenericFunctions.js');
 
 const sign = (secret, raw, t = Math.floor(Date.now() / 1000)) =>
@@ -300,19 +300,34 @@ test('Trigger: activation creates one endpoint for the event and keeps its secre
 	assert.deepStrictEqual(ctx.calls[0].body, {
 		url: 'https://n8n.example.com/webhook/abc/webhook',
 		events: ['message.received'],
+		source: 'n8n',
 		description: 'n8n: buttonReply',
 		channels: ['whatsapp'],
 		channel_accounts: ['wa_1'],
+		filters: { message_types: ['interactive_reply'] },
 	});
 	assert.deepStrictEqual(staticData, { endpointId: 'we_1', secret: 'whsec_s' });
 
+	const existing = {
+		id: 'we_1',
+		url: 'https://n8n.example.com/webhook/abc/webhook',
+		enabled: true,
+		events: ['message.received'],
+		filters: { message_types: ['interactive_reply'], message_statuses: null, lead_stages: null },
+	};
 	const check = context({
+		params: { event: 'buttonReply' },
 		staticData,
-		answers: [
-			{ data: { id: 'we_1', url: 'https://n8n.example.com/webhook/abc/webhook', enabled: true } },
-		],
+		answers: [{ data: existing }],
 	});
 	assert.strictEqual(await node.webhookMethods.default.checkExists.call(check), true);
+	// The node now wants another event: the old endpoint isn't reused.
+	const changed = context({
+		params: { event: 'leadWon' },
+		staticData: { ...staticData },
+		answers: [{ data: existing }],
+	});
+	assert.strictEqual(await node.webhookMethods.default.checkExists.call(changed), false);
 
 	const gone = Object.assign(new Error('404'), {
 		response: {
@@ -364,13 +379,113 @@ test('Trigger: a delivery runs the workflow only with a valid signature and a ma
 	assert.deepStrictEqual(filtered.result, {});
 });
 
-test('Trigger filters: stage, status and event type', () => {
-	const lead = { type: 'lead.stage_changed', data: { to_stage: 'won' } };
-	assert.ok(matches('leadStageChanged', { toStage: 'won' }, lead));
-	assert.ok(!matches('leadStageChanged', { toStage: 'lost' }, lead));
-	assert.ok(matches('leadStageChanged', {}, lead));
-	const status = { type: 'message.status', data: { message: { status: 'failed' } } };
-	assert.ok(matches('messageStatus', { status: 'failed' }, status));
-	assert.ok(!matches('messageStatus', { status: 'read' }, status));
+test('Trigger: Zanoo filters types, statuses and stages; the node checks only the event type and a button title', () => {
+	assert.deepStrictEqual(filtersFor('buttonReply', {}), { message_types: ['interactive_reply'] });
+	assert.deepStrictEqual(filtersFor('messageFailed', {}), { message_statuses: ['failed'] });
+	assert.deepStrictEqual(filtersFor('leadWon', {}), { lead_stages: ['won'] });
+	assert.deepStrictEqual(filtersFor('messageStatus', { status: 'read' }), {
+		message_statuses: ['read'],
+	});
+	assert.deepStrictEqual(filtersFor('leadStageChanged', { toStage: 'Qualified' }), {
+		lead_stages: ['qualified'],
+	});
+	assert.strictEqual(filtersFor('messageStatus', { status: '' }), undefined);
+	assert.strictEqual(filtersFor('messageReceived', {}), undefined);
+	const status = { type: 'message.status', data: { message: { status: 'read' } } };
+	assert.ok(matches('messageFailed', {}, status), 'already filtered by Zanoo');
 	assert.ok(!matches('messageReceived', {}, status));
+	assert.ok(matches('leadWon', {}, { type: 'lead.stage_changed', data: {} }));
+});
+
+test('Trigger: create sends the endpoint filters for Lead Won and a chosen status', async () => {
+	const node = new ZanooTrigger();
+	const won = context({
+		params: { event: 'leadWon' },
+		answers: [{ data: { id: 'we_2' }, secret: 's' }],
+	});
+	await node.webhookMethods.default.create.call(won);
+	assert.deepStrictEqual(won.calls[0].body.filters, { lead_stages: ['won'] });
+	assert.deepStrictEqual(won.calls[0].body.events, ['lead.stage_changed']);
+	const status = context({
+		params: { event: 'messageStatus', status: 'delivered' },
+		answers: [{ data: { id: 'we_3' }, secret: 's' }],
+	});
+	await node.webhookMethods.default.create.call(status);
+	assert.deepStrictEqual(status.calls[0].body.filters, { message_statuses: ['delivered'] });
+});
+
+test('Lead: create without a name, assign and unassign, exact phone lookup, published flows and dropdowns', async () => {
+	const create = context({
+		params: {
+			resource: 'lead',
+			operation: 'create',
+			name: '',
+			additionalFields: { phone: '+91 98765 43210' },
+		},
+		answers: [{ data: { id: 'lead_1', name: '+919876543210' } }],
+	});
+	await new Zanoo().execute.call(create);
+	assert.deepStrictEqual(create.calls[0].body, { phone: '+919876543210' });
+	const none = context({
+		params: {
+			resource: 'lead',
+			operation: 'create',
+			name: '',
+			additionalFields: { company: 'Acme' },
+		},
+	});
+	await assert.rejects(new Zanoo().execute.call(none), /name, phone number or email/);
+
+	const assign = context({
+		params: { resource: 'lead', operation: 'assign', leadId: 'lead_1', userId: 'usr_1' },
+		answers: [{ data: {} }],
+	});
+	await new Zanoo().execute.call(assign);
+	assert.strictEqual(assign.calls[0].url, 'https://api.zanoo.in/v1/leads/lead_1/assign');
+	assert.deepStrictEqual(assign.calls[0].body, { user_id: 'usr_1' });
+	const unassign = context({
+		params: { resource: 'lead', operation: 'assign', leadId: 'lead_1', userId: '' },
+		answers: [{ data: {} }],
+	});
+	await new Zanoo().execute.call(unassign);
+	assert.deepStrictEqual(unassign.calls[0].body, { user_id: null });
+
+	const find = context({
+		params: {
+			resource: 'contact',
+			operation: 'getAll',
+			returnAll: true,
+			filters: { phone: '0091 98765 43210', tag: 'vip' },
+		},
+		answers: [{ data: [{ id: 'ct_wa_1' }], next_cursor: null }],
+	});
+	await new Zanoo().execute.call(find);
+	assert.strictEqual(find.calls[0].url, 'https://api.zanoo.in/v1/contacts');
+	assert.deepStrictEqual([find.calls[0].qs.phone, find.calls[0].qs.tag], ['+919876543210', 'vip']);
+
+	const lists = context({
+		params: { channel: 'instagram' },
+		answers: [
+			{ data: [{ id: 'flow_ig_1', name: 'Welcome', status: 'published' }], next_cursor: null },
+			{ data: [{ id: 'won', name: 'Won', position: 5, closed: true }] },
+			{ data: [{ id: 'usr_1', name: 'Asha', role: 'owner' }] },
+			{ data: [{ name: 'vip', contacts: 42 }] },
+		],
+	});
+	const z = new Zanoo().methods.loadOptions;
+	assert.deepStrictEqual(await z.getFlows.call(lists), [{ name: 'Welcome', value: 'flow_ig_1' }]);
+	assert.strictEqual(lists.calls[0].qs.status, 'published');
+	assert.deepStrictEqual(await z.getLeadStages.call(lists), [{ name: 'Won', value: 'won' }]);
+	assert.deepStrictEqual(await z.getTeamMembers.call(lists), [
+		{ name: 'Asha (owner)', value: 'usr_1' },
+	]);
+	assert.deepStrictEqual(await z.getTags.call(lists), [{ name: 'vip (42)', value: 'vip' }]);
+	assert.deepStrictEqual(
+		lists.calls.slice(1).map((c) => c.url),
+		[
+			'https://api.zanoo.in/v1/lead-stages',
+			'https://api.zanoo.in/v1/team-members',
+			'https://api.zanoo.in/v1/tags',
+		],
+	);
 });
