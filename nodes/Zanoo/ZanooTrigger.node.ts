@@ -135,66 +135,93 @@ export class ZanooTrigger implements INodeType {
 				],
 			},
 			{
-				displayName: 'Channel',
-				name: 'channel',
-				type: 'options',
-				default: '',
-				description: 'Only for this channel',
-				options: [
-					{ name: 'Any', value: '' },
-					{ name: 'Instagram', value: 'instagram' },
-					{ name: 'Telegram', value: 'telegram' },
-					{ name: 'Web Chat', value: 'webchat' },
-					{ name: 'WhatsApp', value: 'whatsapp' },
-				],
+				displayName: 'Options',
+				name: 'options',
+				type: 'collection',
+				placeholder: 'Add Option',
+				default: {},
 				displayOptions: {
-					show: { event: ['messageReceived', 'buttonReply', 'messageStatus', 'messageFailed'] },
+					show: {
+						event: [
+							'messageReceived',
+							'buttonReply',
+							'messageStatus',
+							'messageFailed',
+							'leadStageChanged',
+						],
+					},
 				},
-			},
-			{
-				displayName: 'Number or Account Name or ID',
-				name: 'channelAccount',
-				type: 'options',
-				typeOptions: { loadOptionsMethod: 'getChannelAccounts', loadOptionsDependsOn: ['channel'] },
-				default: '',
-				description:
-					'Only for this number or account. Choose from the list, or specify an ID using an <a href="https://docs.n8n.io/code/expressions/">expression</a>.',
-				displayOptions: {
-					show: { event: ['messageReceived', 'buttonReply', 'messageStatus', 'messageFailed'] },
-				},
-			},
-			{
-				displayName: 'Only This Reply',
-				name: 'reply',
-				type: 'string',
-				default: '',
-				description:
-					'Only when the button title or ID is exactly this (not case-sensitive). Empty = any button.',
-				displayOptions: { show: { event: ['buttonReply'] } },
-			},
-			{
-				displayName: 'Only This Status',
-				name: 'status',
-				type: 'options',
-				default: '',
 				options: [
-					{ name: 'Any', value: '' },
-					{ name: 'Delivered', value: 'delivered' },
-					{ name: 'Failed', value: 'failed' },
-					{ name: 'Read', value: 'read' },
-					{ name: 'Sent', value: 'sent' },
+					{
+						displayName: 'Channel',
+						name: 'channel',
+						type: 'options',
+						default: '',
+						description: 'Only for this channel',
+						options: [
+							{ name: 'Any', value: '' },
+							{ name: 'Instagram', value: 'instagram' },
+							{ name: 'Telegram', value: 'telegram' },
+							{ name: 'Web Chat', value: 'webchat' },
+							{ name: 'WhatsApp', value: 'whatsapp' },
+						],
+						displayOptions: {
+							show: {
+								'/event': ['messageReceived', 'buttonReply', 'messageStatus', 'messageFailed'],
+							},
+						},
+					},
+					{
+						displayName: 'Number or Account Name or ID',
+						name: 'channelAccount',
+						type: 'options',
+						typeOptions: {
+							loadOptionsMethod: 'getChannelAccounts',
+							loadOptionsDependsOn: ['options.channel'],
+						},
+						default: '',
+						description:
+							'Only for this number or account. Choose from the list, or specify an ID using an <a href="https://docs.n8n.io/code/expressions/">expression</a>.',
+						displayOptions: {
+							show: {
+								'/event': ['messageReceived', 'buttonReply', 'messageStatus', 'messageFailed'],
+							},
+						},
+					},
+					{
+						displayName: 'Only This Reply',
+						name: 'reply',
+						type: 'string',
+						default: '',
+						description:
+							'Only when the button title or ID is exactly this (not case-sensitive). Empty = any button.',
+						displayOptions: { show: { '/event': ['buttonReply'] } },
+					},
+					{
+						displayName: 'Only This Status',
+						name: 'status',
+						type: 'options',
+						default: '',
+						options: [
+							{ name: 'Any', value: '' },
+							{ name: 'Delivered', value: 'delivered' },
+							{ name: 'Failed', value: 'failed' },
+							{ name: 'Read', value: 'read' },
+							{ name: 'Sent', value: 'sent' },
+						],
+						displayOptions: { show: { '/event': ['messageStatus'] } },
+					},
+					{
+						displayName: 'Only When Moved To Name or ID',
+						name: 'toStage',
+						type: 'options',
+						typeOptions: { loadOptionsMethod: 'getLeadStages' },
+						default: '',
+						description:
+							'Only when the lead moves to this stage. Choose from the list, or specify an ID using an <a href="https://docs.n8n.io/code/expressions/">expression</a>.',
+						displayOptions: { show: { '/event': ['leadStageChanged'] } },
+					},
 				],
-				displayOptions: { show: { event: ['messageStatus'] } },
-			},
-			{
-				displayName: 'Only When Moved To Name or ID',
-				name: 'toStage',
-				type: 'options',
-				typeOptions: { loadOptionsMethod: 'getLeadStages' },
-				default: '',
-				description:
-					'Only when the lead moves to this stage. Choose from the list, or specify an ID using an <a href="https://docs.n8n.io/code/expressions/">expression</a>.',
-				displayOptions: { show: { event: ['leadStageChanged'] } },
 			},
 		],
 	};
@@ -210,7 +237,7 @@ export class ZanooTrigger implements INodeType {
 				];
 			},
 			async getChannelAccounts(this: ILoadOptionsFunctions): Promise<INodePropertyOptions[]> {
-				const channel = this.getCurrentNodeParameter('channel') as string | undefined;
+				const channel = this.getCurrentNodeParameter('options.channel') as string | undefined;
 				const me = (await zanooApiRequest.call(this, 'GET', '/me')).data as IDataObject;
 				const accounts = ((me.channel_accounts as IDataObject[]) ?? []).filter(
 					(a) => !channel || a.channel === channel,
@@ -239,8 +266,8 @@ export class ZanooTrigger implements INodeType {
 					// Same URL, event and filters, and on: keep it. Otherwise subscribe afresh.
 					const event = this.getNodeParameter('event') as string;
 					const want = filtersFor(event, {
-						status: this.getNodeParameter('status', ''),
-						toStage: this.getNodeParameter('toStage', ''),
+						status: this.getNodeParameter('options.status', ''),
+						toStage: this.getNodeParameter('options.toStage', ''),
 					});
 					if (
 						endpoint.url === this.getNodeWebhookUrl('default') &&
@@ -261,8 +288,8 @@ export class ZanooTrigger implements INodeType {
 
 			async create(this: IHookFunctions): Promise<boolean> {
 				const event = this.getNodeParameter('event') as string;
-				const channel = this.getNodeParameter('channel', '') as string;
-				const account = this.getNodeParameter('channelAccount', '') as string;
+				const channel = this.getNodeParameter('options.channel', '') as string;
+				const account = this.getNodeParameter('options.channelAccount', '') as string;
 				const body: IDataObject = {
 					url: this.getNodeWebhookUrl('default'),
 					events: [EVENTS[event]],
@@ -272,8 +299,8 @@ export class ZanooTrigger implements INodeType {
 				if (channel) body.channels = [channel];
 				if (account) body.channel_accounts = [account];
 				const filters = filtersFor(event, {
-					status: this.getNodeParameter('status', ''),
-					toStage: this.getNodeParameter('toStage', ''),
+					status: this.getNodeParameter('options.status', ''),
+					toStage: this.getNodeParameter('options.toStage', ''),
 				});
 				if (filters) body.filters = filters;
 				const created = (await zanooApiRequest.call(this, 'POST', '/webhook-endpoints', body)) as {
@@ -322,7 +349,7 @@ export class ZanooTrigger implements INodeType {
 		}
 
 		const envelope = this.getBodyData();
-		const options: IDataObject = { reply: this.getNodeParameter('reply', '') as string };
+		const options: IDataObject = { reply: this.getNodeParameter('options.reply', '') as string };
 		if (!matches(this.getNodeParameter('event') as string, options, envelope)) return {};
 		return { workflowData: [this.helpers.returnJsonArray(envelope)] };
 	}

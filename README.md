@@ -69,7 +69,7 @@ The **Zanoo Trigger** node starts a workflow when one of these happens:
 - Lead Stage Changed
 - Lead Won
 
-You can narrow the trigger by channel, number, button title, message status or lead stage.
+Under **Options** you can narrow the trigger by channel, number, button title, message status or lead stage.
 
 **When you activate the workflow:**
 
@@ -106,7 +106,7 @@ You can narrow the trigger by channel, number, button title, message status or l
 
 **Hand button replies to your team**
 
-1. **Zanoo Trigger → Button Reply**, set to **Only This Reply** `Talk to us`, fires when a customer taps that button.
+1. **Zanoo Trigger → Button Reply**, with **Options → Only This Reply** set to `Talk to us`, fires when a customer taps that button.
 2. **Zanoo → Lead → Assign** gives the lead to a team member.
 
 ## Compatibility

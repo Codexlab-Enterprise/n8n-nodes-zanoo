@@ -286,7 +286,7 @@ test('Trigger: activation creates one endpoint for the event and keeps its secre
 	const staticData = {};
 	const node = new ZanooTrigger();
 	const ctx = context({
-		params: { event: 'buttonReply', channel: 'whatsapp', channelAccount: 'wa_1' },
+		params: { event: 'buttonReply', options: { channel: 'whatsapp', channelAccount: 'wa_1' } },
 		staticData,
 		answers: [
 			{
@@ -374,7 +374,7 @@ test('Trigger: a delivery runs the workflow only with a valid signature and a ma
 	assert.deepStrictEqual([bad.status, bad.result], [401, { noWebhookResponse: true }]);
 	const filtered = await run({
 		header: sign('whsec_s', raw),
-		params: { event: 'buttonReply', reply: 'No' },
+		params: { event: 'buttonReply', options: { reply: 'No' } },
 	});
 	assert.deepStrictEqual(filtered.result, {});
 });
@@ -407,7 +407,7 @@ test('Trigger: create sends the endpoint filters for Lead Won and a chosen statu
 	assert.deepStrictEqual(won.calls[0].body.filters, { lead_stages: ['won'] });
 	assert.deepStrictEqual(won.calls[0].body.events, ['lead.stage_changed']);
 	const status = context({
-		params: { event: 'messageStatus', status: 'delivered' },
+		params: { event: 'messageStatus', options: { status: 'delivered' } },
 		answers: [{ data: { id: 'we_3' }, secret: 's' }],
 	});
 	await node.webhookMethods.default.create.call(status);
