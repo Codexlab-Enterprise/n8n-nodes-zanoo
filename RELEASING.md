@@ -1,4 +1,4 @@
-# Releasing n8n-nodes-zanoo
+# Releasing @zanoo/n8n-nodes-zanoo
 
 Notes for the Zanoo team. Users don't need this file.
 
@@ -68,7 +68,7 @@ n8n requires community nodes to be published from GitHub Actions with npm proven
 
 ## npm sign-in for the workflow
 
-**First publish only** (the package doesn't exist on npm yet):
+**First publish only** (the package doesn't exist on npm yet). It is published in the `zanoo` npm organisation, so the token must be able to publish to the `@zanoo` scope:
 
 1. On npmjs.com, create a granular access token with read and write on packages.
 2. In the GitHub repo, save it as the Actions secret `NPM_TOKEN`.
@@ -87,10 +87,10 @@ n8n requires community nodes to be published from GitHub Actions with npm proven
 
 ## After publishing
 
-- Self-hosted users can install it from **Settings → Community Nodes → Install → `n8n-nodes-zanoo`**.
+- Self-hosted users can install it from **Settings → Community Nodes → Install → `@zanoo/n8n-nodes-zanoo`**.
 - Check the package with n8n's scanner:
   ```bash
-  npx @n8n/scan-community-package n8n-nodes-zanoo
+  npx @n8n/scan-community-package @zanoo/n8n-nodes-zanoo
   ```
 - To have it verified, so it can be used on n8n Cloud and found in the node panel, submit it in the n8n Creator Portal: https://creators.n8n.io/nodes.
   - Give the reviewers a Zanoo test workspace with the Developer API turned on, plus an API key for it.

@@ -1,4 +1,4 @@
-# n8n-nodes-zanoo
+# @zanoo/n8n-nodes-zanoo
 
 This is an n8n community node for [Zanoo](https://zanoo.in). It lets you use Zanoo in your n8n workflows.
 
@@ -21,7 +21,7 @@ On a self-hosted n8n:
 
 1. Go to **Settings → Community Nodes**.
 2. Select **Install**.
-3. Enter `n8n-nodes-zanoo`.
+3. Enter `@zanoo/n8n-nodes-zanoo`.
 
 ## Credentials
 

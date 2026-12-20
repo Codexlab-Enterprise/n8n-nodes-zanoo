@@ -1,5 +1,5 @@
 {
-	"node": "n8n-nodes-zanoo.zanooTrigger",
+	"node": "@zanoo/n8n-nodes-zanoo.zanooTrigger",
 	"nodeVersion": "1.0",
 	"codexVersion": "1.0",
 	"categories": ["Communication", "Sales"],

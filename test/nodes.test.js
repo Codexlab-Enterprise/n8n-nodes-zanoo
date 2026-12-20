@@ -36,7 +36,7 @@ function context({
 		getCredentials: async () => ({ apiKey: 'zk_live_x', baseUrl: 'https://api.zanoo.in/' }),
 		getNode: () => ({
 			name: 'Zanoo',
-			type: 'n8n-nodes-zanoo.zanoo',
+			type: '@zanoo/n8n-nodes-zanoo.zanoo',
 			typeVersion: 1,
 			parameters: {},
 		}),

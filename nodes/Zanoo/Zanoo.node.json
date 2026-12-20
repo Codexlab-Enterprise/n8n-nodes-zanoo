@@ -1,5 +1,5 @@
 {
-	"node": "n8n-nodes-zanoo.zanoo",
+	"node": "@zanoo/n8n-nodes-zanoo.zanoo",
 	"nodeVersion": "1.0",
 	"codexVersion": "1.0",
 	"categories": ["Communication", "Sales"],

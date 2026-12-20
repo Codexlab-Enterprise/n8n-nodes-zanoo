@@ -1,6 +1,6 @@
 {
-  "name": "n8n-nodes-zanoo",
-  "version": "0.1.0",
+  "name": "@zanoo/n8n-nodes-zanoo",
+  "version": "0.1.1",
   "description": "n8n nodes for Zanoo: send WhatsApp templates and messages, start flows, manage contacts and leads, and trigger workflows on Zanoo events.",
   "license": "MIT",
   "homepage": "https://github.com/Codexlab-Enterprise/n8n-nodes-zanoo#readme",

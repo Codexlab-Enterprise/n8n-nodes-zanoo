@@ -1,4 +1,4 @@
-# Publishes n8n-nodes-zanoo to npm when a version tag (0.1.0 or v0.1.0) is pushed.
+# Publishes @zanoo/n8n-nodes-zanoo to npm when a version tag (0.1.0 or v0.1.0) is pushed.
 #
 # n8n requires community nodes to be published from GitHub Actions with an npm
 # provenance statement (from May 1 2026). `npm run release` in CI runs
