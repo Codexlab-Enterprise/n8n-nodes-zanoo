@@ -1,24 +1,37 @@
 {
   "name": "n8n-nodes-zanoo",
   "version": "0.1.0",
-  "description": "n8n nodes for Zanoo: WhatsApp, Instagram, Web Chat and Telegram messaging, contacts and leads.",
+  "description": "n8n nodes for Zanoo: send WhatsApp templates and messages, start flows, manage contacts and leads, and trigger workflows on Zanoo events.",
   "license": "MIT",
-  "homepage": "https://zanoo.in",
+  "homepage": "https://github.com/Codexlab-Enterprise/n8n-nodes-zanoo#readme",
+  "bugs": {
+    "url": "https://github.com/Codexlab-Enterprise/n8n-nodes-zanoo/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Codexlab-Enterprise/n8n-nodes-zanoo.git"
+  },
+  "author": {
+    "name": "Codexlab Enterprise Private Limited",
+    "email": "support@zanoo.in",
+    "url": "https://zanoo.in"
+  },
   "keywords": [
     "n8n-community-node-package",
+    "n8n",
     "zanoo",
     "whatsapp",
     "instagram",
     "telegram",
-    "crm"
+    "crm",
+    "leads"
   ],
-  "author": {
-    "name": "Zanoo",
-    "email": "support@zanoo.in"
+  "engines": {
+    "node": ">=20.15"
   },
-  "repository": {
-    "type": "git",
-    "url": "https://github.com/zanoo/n8n-nodes-zanoo.git"
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
   },
   "scripts": {
     "build": "n8n-node build",

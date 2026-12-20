@@ -1,0 +1,61 @@
+# Publishes n8n-nodes-zanoo to npm when a version tag (0.1.0 or v0.1.0) is pushed.
+#
+# n8n requires community nodes to be published from GitHub Actions with an npm
+# provenance statement (from May 1 2026). `npm run release` in CI runs
+# n8n-node release: lint, build, then `npm publish` with provenance.
+#
+# npm sign-in, one of:
+#   A. Trusted publishing (preferred): on npmjs.com, package settings →
+#      Trusted Publisher → GitHub Actions, owner Codexlab-Enterprise,
+#      repository n8n-nodes-zanoo, workflow publish.yml, no environment.
+#      Leave the NPM_TOKEN secret unset.
+#   B. Token (needed for the very first publish, before the package exists on
+#      npm): a granular npm token with read and write on this package, saved as
+#      the repository secret NPM_TOKEN. Delete it once A is set up.
+#
+# See RELEASING.md.
+
+name: Publish
+
+on:
+  push:
+    tags:
+      - '*.*.*'
+      - 'v*.*.*'
+
+jobs:
+  publish:
+    name: Publish to npm
+    runs-on: ubuntu-latest
+
+    permissions:
+      id-token: write # npm provenance and trusted publishing
+      contents: read
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24
+          cache: npm
+          registry-url: https://registry.npmjs.org
+
+      # Trusted publishing needs npm 11.5.1 or later.
+      - run: npm install -g npm@latest
+
+      - run: npm ci
+
+      - name: Tag matches package.json
+        run: |
+          v=$(node -p "require('./package.json').version")
+          [ "$v" = "${GITHUB_REF_NAME#v}" ] || { echo "Tag $GITHUB_REF_NAME does not match package.json version $v"; exit 1; }
+
+      - run: npm test
+
+      - name: Release
+        run: npm run release
+        env:
+          # Empty when trusted publishing is used; npm then signs in with GitHub's OIDC token.
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
